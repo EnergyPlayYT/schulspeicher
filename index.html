@@ -965,7 +965,12 @@ applyTheme();
 
 /* ---------- Cloud-Sync (Supabase) ---------- */
 const SB_URL='https://bzrxvnbujeuplayqpqha.supabase.co',SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ6cnh2bmJ1amV1cGxheXFwcWhhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5NTQ5NjEsImV4cCI6MjExMjUzMDk2MX0.qRmZjZHEb6ehVbp9sp3eIjNt_7QZZv1Nj2Rvc80Njw4';
-let sb=null,sbUser=null,syncing=false,syncAgain=false,pushT=null,lastSync=0,syncErr='';
+let sb=null,sbUser=null,syncing=false,syncAgain=false,pushT=null,lastSync=0,syncErr='',rtCh=null,rtT=null,rtLive=false;
+function startRealtime(){if(rtCh||!sb||!sbUser)return;
+  rtCh=sb.channel('items-'+sbUser.id).on('postgres_changes',{event:'*',schema:'public',table:'items',filter:'user_id=eq.'+sbUser.id},
+    ()=>{clearTimeout(rtT);rtT=setTimeout(()=>syncNow(),800);})
+  .subscribe(st=>{const was=rtLive;rtLive=st==='SUBSCRIBED';if(rtLive&&!was)syncNow();renderSyncBtn();});}
+function stopRealtime(){if(rtCh){try{sb.removeChannel(rtCh);}catch(e){}rtCh=null;rtLive=false;}}
 function schedulePush(){if(!sbUser)return;clearTimeout(pushT);pushT=setTimeout(syncNow,2500);}
 function loadSbLib(){return new Promise((res,rej)=>{if(window.supabase)return res();const s=document.createElement('script');
   s.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js';s.onload=()=>res();s.onerror=()=>rej(new Error('offline'));document.head.appendChild(s);});}
@@ -973,20 +978,23 @@ async function initSync(){
   if(SB_URL.startsWith('__'))return;
   try{await loadSbLib();}catch(e){renderSyncBtn();return;}
   sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'implicit',storageKey:'schulspeicher-auth'}});
-  sb.auth.onAuthStateChange((ev,session)=>{const was=sbUser?.id;sbUser=session?.user||null;renderSyncBtn();
-    if(sbUser&&sbUser.id!==was){syncNow();if(ev==='SIGNED_IN'&&was===undefined)toast('☁️ Angemeldet – Sync läuft');}});
+  sb.auth.onAuthStateChange((ev,session)=>{const was=sbUser?.id;sbUser=session?.user||null;
+    if(!sbUser)stopRealtime();else if(sbUser.id!==was){stopRealtime();startRealtime();syncNow();if(ev==='SIGNED_IN'&&was===undefined)toast('☁️ Angemeldet – Auto-Sync ist an');}
+    renderSyncBtn();});
   const {data}=await sb.auth.getSession();sbUser=data.session?.user||null;renderSyncBtn();
-  if(sbUser)syncNow();
-  setInterval(()=>{if(sbUser&&document.visibilityState==='visible')syncNow();},60000);
-  addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&sbUser)syncNow();});
+  if(sbUser){syncNow();startRealtime();}
+  setInterval(()=>{if(sbUser&&document.visibilityState==='visible')syncNow();},30000);
+  addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&sbUser){syncNow();if(!rtLive){stopRealtime();startRealtime();}}});
+  addEventListener('focus',()=>{if(sbUser)syncNow();});
   addEventListener('online',()=>{if(sbUser)syncNow();});
 }
 function renderSyncBtn(){const b=$('#syncBtn');
   if(!sbUser){b.textContent='☁️ Sync einrichten';b.title='Quizze auf allen Geräten gleich halten';}
-  else{b.textContent=syncing?'☁️ Synchronisiere…':syncErr?'⚠️ Sync-Fehler':'☁️ Synchronisiert'+(lastSync?' · '+new Date(lastSync).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}):'');b.title=sbUser.email||'';}
+  else{b.textContent=syncing?'☁️ Synchronisiere…':syncErr?'⚠️ Sync-Fehler':(rtLive?'🟢 Auto-Sync':'☁️ Synchronisiert')+(lastSync?' · '+new Date(lastSync).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}):'');
+    b.title=(sbUser.email||'')+(rtLive?' – Änderungen erscheinen sofort auf deinen anderen Geräten':'');}
   if($('#dlgSync').open)renderSyncDlg();}
 function renderSyncDlg(){$('#syncOut').style.display=sbUser?'none':'flex';$('#syncIn').style.display=sbUser?'flex':'none';
-  if(sbUser){$('#syWho').textContent=sbUser.email;$('#syStatus').textContent=syncErr?'Fehler: '+syncErr:lastSync?'Zuletzt synchronisiert: '+new Date(lastSync).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'}):'Noch nicht synchronisiert';}}
+  if(sbUser){$('#syWho').textContent=sbUser.email;$('#syStatus').innerHTML=(rtLive?'🟢 <b>Auto-Sync ist an</b> – Änderungen erscheinen sofort auf deinen anderen Geräten.<br>':'☁️ Auto-Sync alle 30 Sekunden und nach jeder Änderung.<br>')+esc(syncErr?'Fehler: '+syncErr:lastSync?'Zuletzt synchronisiert: '+new Date(lastSync).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'}):'Noch nicht synchronisiert');}}
 $('#syncBtn').onclick=async()=>{
   if(SB_URL.startsWith('__')){toast('Sync ist noch nicht eingerichtet');return;}
   if(!sb){await initSync();if(!sb){toast('Keine Internetverbindung – Sync geht gerade nicht');return;}}
@@ -1000,7 +1008,7 @@ $('#syVerify').onclick=async()=>{const email=$('#syEmail').value.trim(),token=$(
   if(error){toast('Der Code stimmt nicht oder ist abgelaufen',4000);return;}$('#dlgSync').close();};
 $('#syNow').onclick=()=>syncNow(true);
 $('#syOut').onclick=async()=>{if(!await confirmBox('Abmelden?','Deine Quizze bleiben auf diesem Gerät, werden aber nicht mehr synchronisiert.','Abmelden'))return;
-  await sb.auth.signOut();quizzes.forEach(q=>{delete q._synced;});await Promise.all(quizzes.map(dbPutRaw));await kvSet('foldersSynced',0);sbUser=null;renderSyncBtn();toast('Abgemeldet');};
+  stopRealtime();await sb.auth.signOut();quizzes.forEach(q=>{delete q._synced;});await Promise.all(quizzes.map(dbPutRaw));await kvSet('foldersSynced',0);sbUser=null;renderSyncBtn();toast('Abgemeldet');};
 const stripLocal=q=>{const c={...q};delete c._synced;return c;};
 async function syncNow(manual){
   if(!sb||!sbUser)return;if(syncing){syncAgain=true;return;}
@@ -1028,7 +1036,7 @@ async function syncNow(manual){
     const fu=(await kvGet('foldersUpdated'))||0;
     if(fu>((await kvGet('foldersSynced'))||0)&&!(remote.get('__folders')?.updated>fu)){
       const {error}=await sb.from('items').upsert({id:'__folders',kind:'folders',data:folders,updated:fu});if(error)throw error;await kvSet('foldersSynced',fu);}
-    const push=quizzes.filter(q=>(!q._synced||q.updated>q._synced)&&!(remote.get(q.id)?.updated>=q.updated&&q._synced));
+    const push=quizzes.filter(q=>(!q._synced||q.updated>q._synced)&&!((remote.get(q.id)?.updated||0)>=q.updated));
     for(let i=0;i<push.length;i+=4){
       const part=push.slice(i,i+4);
       const {error}=await sb.from('items').upsert(part.map(q=>({id:q.id,kind:'quiz',data:stripLocal(q),updated:q.updated})));if(error)throw error;

@@ -4,9 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Schulspeicher – meine Lern-Quizze</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Ctext x='16' y='23' font-size='19' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'%3ES%3C/text%3E%3C/svg%3E">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Schulspeicher">
+<meta name="description" content="HTML-Quizze vom Lehrer speichern, sortieren und öffnen – deine Antworten werden automatisch gemerkt.">
 <script>
-(function(){var t=localStorage.getItem('qb_theme')||'auto';var d=t==='dark'||(t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';})();
+var ACCENTS={lila:['Lila','#4f46e5','#6d63ff','#a39dff'],blau:['Blau','#2563eb','#3b82f6','#93c5fd'],tuerkis:['Türkis','#0d9488','#14b8a6','#5eead4'],gruen:['Grün','#16a34a','#22c55e','#86efac'],orange:['Orange','#ea580c','#f97316','#fdba74'],pink:['Pink','#db2777','#ec4899','#f9a8d4'],rot:['Rot','#dc2626','#ef4444','#fca5a5'],grau:['Grau','#475569','#64748b','#cbd5e1']};
+function hexA(h,a){var n=parseInt(h.slice(1),16);return 'rgba('+(n>>16)+','+(n>>8&255)+','+(n&255)+','+a+')';}
+function applyAccent(){var k=localStorage.getItem('qb_accent')||'lila',a=ACCENTS[k]||ACCENTS.lila,r=document.documentElement,d=r.dataset.theme==='dark';
+  r.style.setProperty('--accent',d?a[2]:a[1]);r.style.setProperty('--accent-text',d?a[3]:a[1]);r.style.setProperty('--accent-soft',d?hexA(a[2],.18):hexA(a[1],.09));
+  var m=document.querySelector('meta[name=theme-color]');if(m)m.content=d?'#181b24':'#ffffff';}
+(function(){var t=localStorage.getItem('qb_theme')||'auto';var d=t==='dark'||(t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';applyAccent();})();
 </script>
 <style>
 :root{
@@ -101,6 +113,11 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0}
 .menu button{display:flex;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:7px;gap:8px}
 .menu button:hover{background:var(--hover)}
 .menu button.danger{color:var(--danger)}
+.menu .mh{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;padding:6px 10px 2px}
+.swatches{display:flex;flex-wrap:wrap;gap:8px;padding:6px 10px 8px}
+.menu .swatches button{width:26px;height:26px;padding:0;border-radius:50%;border:3px solid var(--panel);box-shadow:0 0 0 1px var(--line)}
+.menu .swatches button.sel{box-shadow:0 0 0 2px var(--text)}
+.menu .swatches button:hover{filter:brightness(1.1);background-color:inherit}
 .menu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
 
 /* dialogs */
@@ -152,7 +169,12 @@ details.att summary{cursor:pointer;font-weight:600}
 .ewrap.nopv #eprev{display:none}
 
 #toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(20px);background:#1c1f2b;color:#fff;border:1px solid #3a4052;padding:10px 16px;border-radius:10px;opacity:0;transition:.25s;z-index:100;pointer-events:none;max-width:90vw}
-#toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+#toast.on{opacity:1;transform:translateX(-50%) translateY(0);pointer-events:auto}
+#toast .tbtn{margin-left:10px;background:none;border:0;color:#a39dff;font-weight:700;padding:0}
+.scorebox{background:var(--accent-soft);border-radius:10px;padding:10px 12px;font-size:13px}
+.scorebox .k{color:var(--muted);font-size:12px;margin-top:2px}
+#vScore:empty{display:none}
+.badge.bad{background:rgba(217,45,75,.12);color:var(--danger)}
 
 @media (max-width:820px){
   .app{grid-template-columns:1fr;grid-template-rows:auto 1fr;height:auto;min-height:100vh}
@@ -176,6 +198,7 @@ details.att summary{cursor:pointer;font-weight:600}
     <div class="side-title"><span>Fächer / Ordner</span><button class="btn ghost small" id="addFolder" title="Neuer Ordner">＋</button></div>
     <ul class="folders" id="folders"></ul>
     <div class="side-foot">
+      <button class="btn small primary" id="installBtn" style="display:none">📲 Als App installieren</button>
       <button class="btn small" id="exportBtn">⬇ Backup speichern</button>
       <button class="btn small" id="importBtn">⬆ Backup laden</button>
     </div>
@@ -191,6 +214,7 @@ details.att summary{cursor:pointer;font-weight:600}
         <option value="old">Älteste zuerst</option>
         <option value="opened">Zuletzt geöffnet</option>
         <option value="status">Nach Status</option>
+        <option value="score">Schlechtestes Ergebnis zuerst</option>
       </select>
       <button class="btn" id="pasteBtn">📋 Code einfügen</button>
       <button class="btn primary" id="uploadBtn">＋ HTML hochladen</button>
@@ -210,6 +234,7 @@ details.att summary{cursor:pointer;font-weight:600}
     <button class="btn small" id="vBack">← Zurück</button>
     <div class="title" id="vTitle"></div>
     <span class="saved" id="vSaved"></span>
+    <span id="vScore"></span>
     <label class="btn small" style="gap:6px"><input type="checkbox" id="vDone"> Erledigt</label>
     <button class="btn small" id="vRestart" title="Antworten löschen und von vorne beginnen">↺ Neu starten</button>
     <button class="btn small" id="vCode">✎ Code</button>
@@ -226,6 +251,7 @@ details.att summary{cursor:pointer;font-weight:600}
       <div class="ph"><span>Antworten &amp; Notizen</span><button class="btn ghost small" id="pClose">✕</button></div>
       <div class="pb">
         <div><h4>Meine Notizen</h4><textarea id="pNotes" rows="4" placeholder="Notizen zu diesem Quiz…" style="margin-top:6px"></textarea></div>
+        <div id="pScore"></div>
         <div><h4 id="pCount">Aktueller Versuch</h4><ul class="alist" id="pList" style="margin-top:8px"></ul></div>
         <div id="pAttWrap"><h4>Frühere Versuche</h4><div id="pAtt" style="display:flex;flex-direction:column;gap:6px;margin-top:8px"></div></div>
       </div>
@@ -272,6 +298,20 @@ details.att summary{cursor:pointer;font-weight:600}
       <label>Code<textarea id="pCode" rows="14" style="font:12px/1.4 ui-monospace,Consolas,monospace" placeholder="&lt;!DOCTYPE html&gt;…"></textarea></label>
     </div>
     <div class="dlg-foot"><button class="btn" value="cancel">Abbrechen</button><button class="btn primary" value="ok">Hinzufügen</button></div>
+  </form>
+</dialog>
+
+<!-- Share dialog -->
+<dialog id="dlgShare">
+  <form method="dialog">
+    <div class="dlg-head">🔗 Teilen: <span id="shName"></span></div>
+    <div class="dlg-body"><div id="shInfo" style="color:var(--muted)"></div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <button type="button" class="btn primary" id="shCopy">🔗 Link kopieren</button>
+        <button type="button" class="btn" id="shNative">📤 Teilen (WhatsApp, …)</button>
+        <button type="button" class="btn" id="shFile">📄 Als Datei teilen</button>
+      </div></div>
+    <div class="dlg-foot"><button class="btn" value="cancel">Schließen</button></div>
   </form>
 </dialog>
 
@@ -397,10 +437,78 @@ function QUIZ_SHIM(D){
     })();
   }
   window.addEventListener('load',function(){setTimeout(replay,250);});
-  var darkCss='html{filter:invert(.9) hue-rotate(180deg)!important;background:#fff!important}img,video,picture,canvas,iframe,[style*="background-image"]{filter:invert(1) hue-rotate(180deg)!important}';
-  var darkEl=null;
-  function setDark(on){if(on&&!darkEl){darkEl=document.createElement('style');darkEl.textContent=darkCss;(document.head||document.documentElement).appendChild(darkEl);}else if(!on&&darkEl){darkEl.remove();darkEl=null;}}
-  setDark(!!D.dark);
+  /* --- schlauer Dunkelmodus: nur helle Flächen abdunkeln, dunkle Texte aufhellen, Grafiken (SVG/Bilder) unverändert --- */
+  var dkOn=false,dkMap=new WeakMap(),dkBusy=false,dkMo=null,dkT=null,dkPend=[];
+  var SKIP={IMG:1,VIDEO:1,CANVAS:1,PICTURE:1,IFRAME:1,SCRIPT:1,STYLE:1,LINK:1,META:1,HEAD:1,TITLE:1,NOSCRIPT:1,BR:1};
+  function prs(c){var m=/^rgba?\(([^)]+)\)/.exec(c||'');if(!m)return null;var p=m[1].split(/[\s,\/]+/).filter(Boolean).map(parseFloat);return {r:p[0],g:p[1],b:p[2],a:p.length>3?p[3]:1};}
+  function lum(c){return (0.299*c.r+0.587*c.g+0.114*c.b)/255;}
+  function toH(c){var r=c.r/255,g=c.g/255,b=c.b/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),h=0,s=0,l=(mx+mn)/2;
+    if(mx!==mn){var d=mx-mn;s=l>.5?d/(2-mx-mn):d/(mx+mn);h=mx===r?(g-b)/d+(g<b?6:0):mx===g?(b-r)/d+2:(r-g)/d+4;h/=6;}return {h:h,s:s,l:l,a:c.a};}
+  function fromH(o){function f(p,q,t){if(t<0)t+=1;if(t>1)t-=1;if(t<1/6)return p+(q-p)*6*t;if(t<1/2)return q;if(t<2/3)return p+(q-p)*(2/3-t)*6;return p;}
+    var r,g,b;if(!o.s){r=g=b=o.l;}else{var q=o.l<.5?o.l*(1+o.s):o.l+o.s-o.l*o.s,p=2*o.l-q;r=f(p,q,o.h+1/3);g=f(p,q,o.h);b=f(p,q,o.h-1/3);}
+    return 'rgba('+Math.round(r*255)+','+Math.round(g*255)+','+Math.round(b*255)+','+o.a+')';}
+  function dkBg(c){var o=toH(c);o.l=0.10+(1-o.l)*0.6;o.s*=0.75;return fromH(o);}
+  function dkTx(c){var o=toH(c);o.l=0.9-o.l*0.25;return fromH(o);}
+  function dkBd(c){var o=toH(c);o.l=0.28;o.s*=0.6;return fromH(o);}
+  function setP(el,p,v){var o=el.__dko||(el.__dko={});if(!(p in o))o[p]=[el.style.getPropertyValue(p),el.style.getPropertyPriority(p)];
+    el.style.setProperty(p,v,'important');(el.__dkv||(el.__dkv={}))[p]=el.style.getPropertyValue(p);}
+  function revert(el){var o=el.__dko;if(!o)return;for(var p in o){if(el.style.getPropertyValue(p)===el.__dkv[p]){if(o[p][0])el.style.setProperty(p,o[p][0],o[p][1]);else el.style.removeProperty(p);}}el.__dko=null;el.__dkv=null;}
+  function inf(el){if(!el||el.nodeType!==1)return {dark:false};var i=dkMap.get(el);if(!i){proc(el);i=dkMap.get(el);}return i||{dark:true};}
+  function proc(el){
+    if(SKIP[el.tagName]){dkMap.set(el,inf(el.parentElement));return;}
+    if(el.namespaceURI==='http://www.w3.org/2000/svg'){dkMap.set(el,{dark:true,svg:true});return;}
+    var par=el.parentElement?inf(el.parentElement):{dark:false},cs=getComputedStyle(el),me=null;
+    var bg=prs(cs.backgroundColor),bi=cs.backgroundImage;
+    if(bi&&bi!=='none'){var cols=bi.match(/rgba?\([^)]+\)/g);
+      if(cols){var s=0;cols.forEach(function(x){s+=lum(prs(x));});me={dark:s/cols.length<0.5};}else me={dark:par.dark};}
+    if(bg&&bg.a>0.08){var L=lum(bg);
+      if(L>0.5){setP(el,'background-color',dkBg(bg));if(!me)me={dark:true};}
+      else if(!me)me={dark:true};}
+    if(!me){if(el===document.documentElement){setP(el,'background-color','#141518');me={dark:true};}else me={dark:par.dark};}
+    dkMap.set(el,me);
+    if(me.dark){var col=prs(cs.color);if(col&&lum(col)<0.55)setP(el,'color',dkTx(col));
+      ['top','right','bottom','left'].forEach(function(sd){if(parseFloat(cs['border-'+sd+'-width'])>0){var bc=prs(cs['border-'+sd+'-color']);if(bc&&lum(bc)>0.6)setP(el,'border-'+sd+'-color',dkBd(bc));}});
+      if(/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)){var pc=prs(cs.caretColor);if(pc&&lum(pc)<0.5)setP(el,'caret-color','#eee');}}
+  }
+  function tree(root,rev){var all=[root].concat([].slice.call(root.querySelectorAll('*')));
+    if(rev)all.forEach(function(e){revert(e);dkMap.delete(e);});all.forEach(function(e){if(!dkMap.has(e))proc(e);});}
+  function guard(fn){dkBusy=true;try{fn();}catch(e){}if(dkMo)dkMo.takeRecords();dkBusy=false;}
+  function onMut(list){if(dkBusy||!dkOn)return;list.forEach(function(m){
+      if(m.type==='childList')[].forEach.call(m.addedNodes,function(n){if(n.nodeType===1)dkPend.push([n,false]);});
+      else if(m.target.nodeType===1)dkPend.push([m.target,true]);});
+    clearTimeout(dkT);dkT=setTimeout(function(){var p=dkPend;dkPend=[];guard(function(){p.forEach(function(x){if(x[0].isConnected)tree(x[0],x[1]);});});},30);}
+  function setDark(on){
+    on=!!on;if(on===dkOn)return;dkOn=on;
+    if(!document.documentElement)return;
+    if(on){guard(function(){tree(document.documentElement,true);});
+      if(!dkMo){dkMo=new MutationObserver(onMut);}
+      dkMo.observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['class','style']});}
+    else{if(dkMo)dkMo.disconnect();guard(function(){[document.documentElement].concat([].slice.call(document.querySelectorAll('*'))).forEach(function(e){revert(e);});});dkMap=new WeakMap();}
+  }
+  /* --- Ergebnis/Punkte automatisch erkennen --- */
+  var lastScore='',scT=null;
+  function num(s){return parseFloat(String(s).replace(',','.'));}
+  function scanScore(){
+    if(!document.body)return;
+    var lines=String(document.body.innerText||'').split(/\n+/),kw=/(punkte|punktzahl|ergebnis|score|richtig|korrekt|erreicht|geschafft|resultat|bewertung|gesamt|treffer)/i,best=null;
+    for(var i=0;i<lines.length;i++){
+      var ln=lines[i].trim();if(!ln||ln.length>160)continue;var ctx=ln;
+      if(!kw.test(ln)){var pv=(lines[i-1]||'').trim();if(pv&&pv.length<60&&kw.test(pv))ctx=pv+' '+ln;else continue;}
+      if(/(frage|aufgabe|seite|schritt|einheit)\s*\d+\s*(\/|von|of)/i.test(ln))continue;
+      var m=/(\d+(?:[.,]\d+)?)\s*(?:\/|von|of|aus|out of)\s*(\d+(?:[.,]\d+)?)/i.exec(ln),x=null,y=null,p;
+      if(m){x=num(m[1]);y=num(m[2]);if(!(y>0)||x>y)continue;p=x/y*100;}
+      else{m=/(\d{1,3}(?:[.,]\d+)?)\s*%/.exec(ln);if(!m)continue;p=num(m[1]);if(p>100)continue;}
+      best={pct:Math.round(p*10)/10,x:x,y:y,text:ctx.slice(0,120)};break;
+    }
+    var key=best?best.text:'';if(key===lastScore)return;lastScore=key;
+    if(best)parent.postMessage({__qv:1,type:'score',score:best},'*');
+  }
+  function startScore(){new MutationObserver(function(){clearTimeout(scT);scT=setTimeout(scanScore,600);}).observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','hidden']});scanScore();}
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',startScore);else startScore();
+
+  window.addEventListener('load',function(){if(dkOn)guard(function(){tree(document.documentElement,true);});});
+  if(D.dark){try{setP(document.documentElement,'background-color','#141518');}catch(e){}
+    if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){setDark(true);});else setDark(true);}
   window.addEventListener('message',function(e){if(e.source===parent&&e.data&&e.data.__qv===1&&e.data.type==='dark')setDark(!!e.data.on);});
   parent.postMessage({__qv:1,type:'hello'},'*');
 }
@@ -439,6 +547,8 @@ function status(q){return q.done?'done':answerCount(q)?'prog':'new';}
 
 /* ---------- toast / dialogs / menu ---------- */
 let toastT;function toast(msg,ms=2600){const t=$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),ms);}
+function toastAction(msg,label,fn,ms=6000){const t=$('#toast');t.textContent=msg+' ';const b=document.createElement('button');b.className='tbtn';b.textContent=label;
+  b.onclick=()=>{t.classList.remove('on');fn();};t.appendChild(b);t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),ms);}
 function dlg(d){return new Promise(res=>{d.returnValue='';d.showModal();d.addEventListener('close',()=>res(d.returnValue==='ok'),{once:true});});}
 async function promptText(head,val=''){$('#prHead').textContent=head;$('#prInput').value=val;setTimeout(()=>$('#prInput').select(),30);
   return (await dlg($('#dlgPrompt')))?$('#prInput').value.trim():null;}
@@ -459,30 +569,38 @@ document.addEventListener('click',e=>{if(menuEl&&!menuEl.contains(e.target))clos
 
 /* ---------- Rendering ---------- */
 function folderName(id){return folders.find(f=>f.id===id)?.name||'';}
+const live=()=>quizzes.filter(q=>!q.deleted);
+const trashed=()=>quizzes.filter(q=>q.deleted);
+const TRASH_DAYS=30;
 function renderFolders(){
-  const cnt=id=>id==='all'?quizzes.length:id==='none'?quizzes.filter(q=>!q.folder).length:quizzes.filter(q=>q.folder===id).length;
+  const L=live();
+  const cnt=id=>id==='all'?L.length:id==='none'?L.filter(q=>!q.folder).length:id==='trash'?trashed().length:L.filter(q=>q.folder===id).length;
   const rows=[{id:'all',name:'📚 Alle Quizze'},...folders.map(f=>({id:f.id,name:'📁 '+f.name,custom:true})),{id:'none',name:'🗂 Ohne Ordner'}];
+  if(trashed().length||ui.folder==='trash')rows.push({id:'trash',name:'🗑 Papierkorb'});
   $('#folders').innerHTML=rows.map(r=>`<li data-f="${r.id}" class="${ui.folder===r.id?'active':''}">
     <span class="name">${esc(r.name)}</span><span class="count">${cnt(r.id)}</span>
     ${r.custom?`<button class="fact" data-fmenu="${r.id}" title="Ordner bearbeiten">⋯</button>`:''}</li>`).join('');
-  const cur=ui.folder==='all'?'Alle Quizze':ui.folder==='none'?'Ohne Ordner':folderName(ui.folder);
+  const cur=ui.folder==='all'?'Alle Quizze':ui.folder==='none'?'Ohne Ordner':ui.folder==='trash'?'Papierkorb':folderName(ui.folder);
   $('#viewTitle').textContent=cur||'Alle Quizze';
 }
 function visible(){
-  let l=quizzes.slice();
+  if(ui.folder==='trash')return trashed().sort((a,b)=>b.deleted-a.deleted);
+  let l=live();
   if(ui.folder==='none')l=l.filter(q=>!q.folder);else if(ui.folder!=='all')l=l.filter(q=>q.folder===ui.folder);
   const s=ui.search.toLowerCase();
   if(s)l=l.filter(q=>(q.name+' '+(q.notes||'')+' '+folderName(q.folder)).toLowerCase().includes(s));
   const by={manual:(a,b)=>a.order-b.order,name:(a,b)=>a.name.localeCompare(b.name,'de',{numeric:true}),
     new:(a,b)=>b.created-a.created,old:(a,b)=>a.created-b.created,opened:(a,b)=>(b.lastOpened||0)-(a.lastOpened||0),
-    status:(a,b)=>({prog:0,new:1,done:2}[status(a)]-{prog:0,new:1,done:2}[status(b)])||a.order-b.order};
+    status:(a,b)=>({prog:0,new:1,done:2}[status(a)]-{prog:0,new:1,done:2}[status(b)])||a.order-b.order,
+    score:(a,b)=>(bestPct(a)??101)-(bestPct(b)??101)||a.order-b.order};
   return l.sort(by[ui.sort]||by.manual);
 }
 function fmtDate(t){return t?new Date(t).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'2-digit'}):'';}
 function renderList(){
   renderFolders();
   const l=visible(),c=$('#content');
-  if(!quizzes.length){c.innerHTML=`<div class="empty"><div class="big">📄</div><h2>Noch keine Quizze</h2>
+  if(ui.folder==='trash')return renderTrash(l,c);
+  if(!live().length){c.innerHTML=`<div class="empty"><div class="big">📄</div><h2>Noch keine Quizze</h2>
     <p>Lade die HTML-Dateien von deinem Lehrer hoch – oder zieh sie einfach hier ins Fenster.<br>Du kannst auch mehrere auf einmal auswählen.</p>
     <p><button class="btn primary" onclick="$('#fileInput').click()">＋ HTML-Dateien hochladen</button></p></div>`;return;}
   if(!l.length){c.innerHTML=`<div class="empty"><div class="big">🔍</div><h2>Hier ist nichts</h2><p>${ui.search?'Keine Treffer für deine Suche.':'In diesem Ordner liegen noch keine Quizze. Zieh Karten auf den Ordner links, um sie zu verschieben.'}</p></div>`;return;}
@@ -495,6 +613,7 @@ function renderList(){
         <h3>${esc(q.name)}</h3>
         <div class="meta">
           ${st==='done'?'<span class="badge done">✓ Erledigt</span>':st==='prog'?`<span class="badge prog">In Arbeit · ${n}</span>`:'<span class="badge new">Neu</span>'}
+          ${scoreBadge(q)}
           ${q.folder?`<span class="chip">${esc(folderName(q.folder))}</span>`:''}
           <span>${fmtDate(q.created)}</span>
         </div>
@@ -506,6 +625,29 @@ function renderList(){
         <button class="btn small more" data-act="more" title="Mehr">⋯</button>
       </div></div>`;}).join('')}</div>`;
 }
+function bestPct(q){const p=[q.state?.score?.pct,...(q.state?.attempts||[]).map(a=>a.score?.pct)].filter(x=>typeof x==='number');return p.length?Math.max(...p):null;}
+function scoreBadge(q){const b=bestPct(q);if(b===null)return '';
+  const cls=b>=80?'done':b>=50?'prog':'bad';
+  return `<span class="badge ${cls}" title="Bestes Ergebnis${q.state?.score?.text?' – zuletzt: '+esc(q.state.score.text):''}">🏆 ${Math.round(b)} %</span>`;}
+function renderTrash(l,c){
+  if(!l.length){c.innerHTML=`<div class="empty"><div class="big">🗑</div><h2>Papierkorb ist leer</h2><p>Gelöschte Quizze landen hier und werden nach ${TRASH_DAYS} Tagen automatisch entfernt.</p></div>`;return;}
+  c.innerHTML=`<p style="margin:0 0 14px;color:var(--muted)">Gelöschte Quizze werden nach ${TRASH_DAYS} Tagen endgültig entfernt. <button class="btn small danger" data-trash="empty">Papierkorb leeren</button></p>
+  <div class="grid">${l.map(q=>{const left=Math.max(0,Math.ceil((q.deleted+TRASH_DAYS*864e5-Date.now())/864e5));
+    return `<div class="card" data-id="${q.id}"><div class="stripe" style="background:${q.color||COLORS[0]};opacity:.4"></div>
+      <div class="body" style="cursor:default"><h3>${esc(q.name)}</h3><div class="meta"><span>gelöscht am ${fmtDate(q.deleted)}</span><span class="chip">noch ${left} ${left===1?'Tag':'Tage'}</span></div></div>
+      <div class="actions"><button class="btn small primary" data-trash="restore">↺ Wiederherstellen</button><button class="btn small danger" data-trash="purge">Endgültig löschen</button></div></div>`;}).join('')}</div>`;
+}
+async function purge(q){quizzes=quizzes.filter(x=>x.id!==q.id);await dbDel(q.id);addTombstone(q.id);}
+async function addTombstone(id){const t=(await kvGet('tombstones'))||[];t.push({id,at:Date.now()});await kvSet('tombstones',t.slice(-500));}
+$('#content').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-trash]');if(!b)return;e.stopPropagation();
+  if(b.dataset.trash==='empty'){const n=trashed().length;if(!await confirmBox('Papierkorb leeren?',`${n} Quiz${n===1?'':'ze'} werden endgültig gelöscht. Das kann nicht rückgängig gemacht werden.`,'Endgültig löschen',true))return;
+    for(const q of trashed())await purge(q);ui.folder='all';renderList();toast('Papierkorb geleert');return;}
+  const q=quizzes.find(x=>x.id===b.closest('.card')?.dataset.id);if(!q)return;
+  if(b.dataset.trash==='restore'){delete q.deleted;q.updated=Date.now();await dbPut(q);if(!trashed().length)ui.folder='all';renderList();toast(`„${q.name}“ wiederhergestellt`);}
+  else if(b.dataset.trash==='purge'){if(!await confirmBox('Endgültig löschen?',`„${q.name}“ wird für immer gelöscht.`,'Endgültig löschen',true))return;
+    await purge(q);if(!trashed().length)ui.folder='all';renderList();toast('Endgültig gelöscht');}
+});
 
 /* ---------- Adding quizzes ---------- */
 async function addQuiz(html,name){
@@ -560,7 +702,9 @@ $('#folders').addEventListener('dragover',e=>{const li=e.target.closest('li[data
   document.querySelectorAll('.folders li.drop').forEach(x=>x!==li&&x.classList.remove('drop'));li.classList.add('drop');});
 $('#folders').addEventListener('dragleave',e=>{const li=e.target.closest('li[data-f]');if(li&&!li.contains(e.relatedTarget))li.classList.remove('drop');});
 $('#folders').addEventListener('drop',async e=>{const li=e.target.closest('li[data-f]');if(!li||!dragId)return;e.preventDefault();e.stopPropagation();
-  const q=quizzes.find(x=>x.id===dragId);if(!q)return;q.folder=li.dataset.f==='none'?'':li.dataset.f;await dbPut(q);
+  const q=quizzes.find(x=>x.id===dragId);if(!q)return;
+  if(li.dataset.f==='trash'){li.classList.remove('drop');return trashQuiz(q);}
+  q.folder=li.dataset.f==='none'?'':li.dataset.f;q.updated=Date.now();await dbPut(q);
   toast(`„${q.name}“ verschoben nach ${q.folder?folderName(q.folder):'Ohne Ordner'}`);renderList();});
 
 /* ---------- Card actions ---------- */
@@ -573,13 +717,15 @@ $('#content').addEventListener('click',e=>{
     {label:'&lt;/&gt; HTML-Code bearbeiten',run:()=>openEditor(q)},
     {label:'⧉ Duplizieren',run:async()=>{const c=structuredClone(q);c.id=uid();c.name=q.name+' (Kopie)';c.created=Date.now();c.order=q.order+0.5;c.state=newState();
       quizzes.push(c);await renumber();renderList();toast('Kopie erstellt');}},
-    {label:'⬇ Als HTML herunterladen',run:()=>download(q.name.replace(/[\\/:*?"<>|]/g,'_')+'.html',q.html,'text/html')},
+    {label:'🔗 Mit Freunden teilen',run:()=>shareQuiz(q)},
+    {label:'⬇ Als HTML herunterladen',run:()=>download(safeName(q)+'.html',q.html,'text/html')},
     {label:'↑ Nach vorne',run:()=>moveBy(q,-1)},{label:'↓ Nach hinten',run:()=>moveBy(q,1)},
     '-',
     {label:'↺ Antworten zurücksetzen',run:()=>resetAnswers(q)},
-    {label:'🗑 Löschen',danger:true,run:async()=>{if(!await confirmBox('Quiz löschen?',`„${q.name}“ und alle gespeicherten Antworten werden gelöscht.`,'Löschen',true))return;
-      quizzes=quizzes.filter(x=>x.id!==q.id);await dbDel(q.id);renderList();toast('Gelöscht');}}]);}
+    {label:'🗑 In den Papierkorb',danger:true,run:()=>trashQuiz(q)}]);}
 });
+async function trashQuiz(q){q.deleted=Date.now();q.updated=Date.now();await dbPut(q);renderList();
+  toastAction(`„${q.name}“ ist im Papierkorb`,'Rückgängig',async()=>{delete q.deleted;q.updated=Date.now();await dbPut(q);renderList();});}
 async function renumber(){quizzes.sort((a,b)=>a.order-b.order).forEach((q,i)=>q.order=i+1);await Promise.all(quizzes.map(dbPut));}
 async function moveBy(q,dir){
   if(ui.sort!=='manual'){ui.sort='manual';$('#sort').value='manual';localStorage.setItem('qb_sort','manual');}
@@ -631,7 +777,7 @@ function openViewer(q){
   cur=q;q.lastOpened=Date.now();dbPut(q);
   $('#vTitle').textContent=q.name;$('#vDone').checked=!!q.done;$('#vSaved').textContent='';$('#pNotes').value=q.notes||'';
   $('#viewer').classList.add('on');document.body.style.overflow='hidden';
-  loadFrame();renderAnswers();
+  loadFrame();renderAnswers();renderScoreChip();
   if(innerWidth<820)$('#panel').classList.remove('on');
 }
 let coverT;
@@ -646,11 +792,15 @@ async function flushSave(){clearTimeout(saveT);if(!cur)return;cur.updated=Date.n
   $('#vSaved').textContent='✓ gespeichert '+new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});}
 function archiveAttempt(q,reason){
   const ev=q.state.events||[];if(!ev.length)return;
-  q.state.attempts=[{date:Date.now(),reason,events:ev.slice()},...(q.state.attempts||[])].slice(0,15);
+  q.state.attempts=[{date:Date.now(),reason,events:ev.slice(),score:q.state.score||null},...(q.state.attempts||[])].slice(0,15);
 }
 window.addEventListener('message',e=>{
   if(!cur||e.source!==$('#frame').contentWindow)return;const m=e.data;if(!m||m.__qv!==1)return;
   if(m.type==='state'){cur.state.local=m.local||{};cur.state.events=m.events||[];scheduleSave();renderAnswers();}
+  else if(m.type==='score'&&m.score&&typeof m.score.pct==='number'){
+    const prev=bestPct(cur);cur.state.score={pct:m.score.pct,x:m.score.x,y:m.score.y,text:String(m.score.text||'').slice(0,120),date:Date.now()};
+    scheduleSave();renderAnswers();renderScoreChip();
+    if(prev!==null&&m.score.pct>prev)toast(`🏆 Neuer Bestwert: ${Math.round(m.score.pct)} %`);}
   else if(m.type==='replay'){clearTimeout(coverT);$('#cover').classList.remove('on');
     if(!m.ok){archiveAttempt(cur,'unvollständig wiederhergestellt');scheduleSave();
       toast(`Nur ${m.at} von ${m.total} Antworten konnten wiederhergestellt werden. Der vollständige Verlauf ist unter „Frühere Versuche“ gespeichert.`,7000);}
@@ -664,16 +814,19 @@ function evLine(e){
 }
 function renderAnswers(){
   if(!cur)return;const ev=cur.state.events||[];
+  const sc=cur.state.score,b=bestPct(cur);
+  $('#pScore').innerHTML=sc||b!==null?`<div class="scorebox">${sc?`<div><b>Ergebnis jetzt:</b> ${Math.round(sc.pct)} %${sc.y?` (${sc.x}/${sc.y})`:''}</div><div class="k">„${esc(sc.text)}“</div>`:''}${b!==null?`<div style="margin-top:4px">🏆 <b>Bestwert:</b> ${Math.round(b)} %</div>`:''}</div>`:'';
   $('#pCount').textContent=`Aktueller Versuch · ${ev.length} Schritte`;
   $('#pList').innerHTML=ev.length?ev.map((e,i)=>`<li><span class="n">${i+1}</span>${evLine(e)}</li>`).join(''):'<li style="color:var(--muted)">Noch nichts beantwortet. Alles, was du im Quiz anklickst oder eintippst, wird hier automatisch gespeichert.</li>';
   const at=cur.state.attempts||[];$('#pAttWrap').style.display=at.length?'':'none';
-  $('#pAtt').innerHTML=at.map(a=>`<details class="att"><summary>${new Date(a.date).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'})} · ${a.events.length} Schritte${a.reason?' · '+esc(a.reason):''}</summary>
+  $('#pAtt').innerHTML=at.map(a=>`<details class="att"><summary>${new Date(a.date).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'})} · ${a.events.length} Schritte${a.score?` · 🏆 ${Math.round(a.score.pct)} %`:''}${a.reason?' · '+esc(a.reason):''}</summary>
     <ul class="alist" style="margin-top:8px">${a.events.map((e,i)=>`<li><span class="n">${i+1}</span>${evLine(e)}</li>`).join('')}</ul></details>`).join('');
 }
+function renderScoreChip(){if(!cur)return;const b=bestPct(cur);$('#vScore').innerHTML=b===null?'':scoreBadge(cur);}
 async function resetAnswers(q){
   if(!await confirmBox('Von vorne beginnen?','Deine aktuellen Antworten werden als „früherer Versuch“ abgelegt und das Quiz startet neu.','Neu starten'))return false;
   archiveAttempt(q,'neu gestartet');const att=q.state.attempts;q.state=newState();q.state.attempts=att||[];q.done=false;await dbPut(q);
-  if(cur===q){$('#vDone').checked=false;loadFrame();renderAnswers();}else renderList();
+  if(cur===q){$('#vDone').checked=false;loadFrame();renderAnswers();renderScoreChip();}else renderList();
   toast('Quiz zurückgesetzt');return true;
 }
 $('#vBack').onclick=closeViewer;
@@ -723,21 +876,81 @@ $('#importInput').onchange=async e=>{
   }catch(err){toast('Das ist keine gültige Schulspeicher-Backup-Datei');}
 };
 
+/* ---------- Teilen per Link ---------- */
+const LINK_MAX=60000;
+function b64uEnc(u8){let s='';for(let i=0;i<u8.length;i+=0x8000)s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
+function b64uDec(s){s=s.replace(/-/g,'+').replace(/_/g,'/');const b=atob(s);return Uint8Array.from(b,c=>c.charCodeAt(0));}
+async function zip(str){return new Uint8Array(await new Response(new Blob([str]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());}
+async function unzip(u8){return new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();}
+const safeName=q=>q.name.replace(/[\\/:*?"<>|]/g,'_');
+let shareQ=null,shareUrl='';
+async function shareQuiz(q){
+  shareQ=q;shareUrl=location.origin+location.pathname+'#quiz='+b64uEnc(await zip(JSON.stringify({n:q.name,h:q.html,c:q.color})));
+  const ok=shareUrl.length<=LINK_MAX;
+  $('#shName').textContent=q.name;
+  $('#shInfo').textContent=ok?'Wer den Link öffnet, kann das Quiz mit einem Klick in seinen eigenen Schulspeicher übernehmen. Deine Antworten werden nicht mitgeschickt.'
+    :'Dieses Quiz ist zu groß für einen Link. Teile es stattdessen als Datei – dein Freund kann sie dann einfach hochladen.';
+  $('#shCopy').style.display=ok?'':'none';$('#shNative').style.display=ok&&navigator.share?'':'none';
+  dlg($('#dlgShare'));
+}
+$('#shCopy').onclick=async()=>{try{await navigator.clipboard.writeText(shareUrl);toast('🔗 Link kopiert – schick ihn z. B. per WhatsApp');}catch(e){prompt('Link kopieren:',shareUrl);}$('#dlgShare').close();};
+$('#shNative').onclick=async()=>{try{await navigator.share({title:shareQ.name,text:`Quiz „${shareQ.name}“ für deinen Schulspeicher:`,url:shareUrl});$('#dlgShare').close();}catch(e){}};
+$('#shFile').onclick=async()=>{const f=new File([shareQ.html],safeName(shareQ)+'.html',{type:'text/html'});
+  try{if(navigator.canShare?.({files:[f]})){await navigator.share({files:[f],title:shareQ.name});$('#dlgShare').close();return;}}catch(e){if(e.name==='AbortError')return;}
+  download(f.name,shareQ.html,'text/html');toast('Datei heruntergeladen – schick sie einfach weiter');$('#dlgShare').close();};
+async function checkImportLink(){
+  const m=/^#quiz=([A-Za-z0-9_-]+)$/.exec(location.hash);if(!m)return;
+  history.replaceState(null,'',location.pathname+location.search);
+  let d;try{d=JSON.parse(await unzip(b64uDec(m[1])));if(!d.h)throw 0;}catch(e){toast('Der geteilte Link ist leider kaputt oder unvollständig.',5000);return;}
+  if(!await confirmBox('Quiz wurde mit dir geteilt 📩',`„${d.n||titleOf(d.h)}“ in deinen Schulspeicher übernehmen?`,'Übernehmen'))return;
+  if(ui.folder==='trash')ui.folder='all';
+  const q=await addQuiz(d.h,d.n||titleOf(d.h));if(d.c)q.color=d.c;await dbPut(q);renderList();toast('Quiz übernommen ✓');
+}
+addEventListener('hashchange',checkImportLink);
+
 /* ---------- Dark Mode ---------- */
 const mq=matchMedia('(prefers-color-scheme: dark)');
 function theme(){return localStorage.getItem('qb_theme')||'auto';}
-function applyTheme(){const t=theme(),d=t==='dark'||(t==='auto'&&mq.matches);document.documentElement.dataset.theme=d?'dark':'light';
-  $('#themeBtn').textContent={auto:'🌓',dark:'🌙',light:'☀️'}[t];$('#themeBtn').title='Design: '+{auto:'automatisch (wie Gerät)',dark:'dunkel',light:'hell'}[t]+' – klicken zum Wechseln';
+function applyTheme(){const t=theme(),d=t==='dark'||(t==='auto'&&mq.matches);document.documentElement.dataset.theme=d?'dark':'light';applyAccent();
+  $('#themeBtn').textContent={auto:'🌓',dark:'🌙',light:'☀️'}[t];$('#themeBtn').title='Design & Farbe ändern';
   updateQuizDarkBtn();}
 function quizDark(){const v=localStorage.getItem('qb_quizdark');return v===null?document.documentElement.dataset.theme==='dark':v==='1';}
 function updateQuizDarkBtn(){const on=quizDark();$('#vDark').textContent=on?'☀️ Quiz hell':'🌙 Quiz dunkel';$('#vDark').title=on?'Quiz wieder normal (hell) darstellen':'Quiz dunkel darstellen';
   $('#frame').style.background=on?'#1a1a1a':'#fff';$('.fwrap').style.background=on?'#1a1a1a':'#fff';}
 function sendQuizDark(){try{$('#frame').contentWindow?.postMessage({__qv:1,type:'dark',on:quizDark()},'*');}catch(e){}}
-$('#themeBtn').onclick=()=>{const n={auto:'dark',dark:'light',light:'auto'}[theme()];localStorage.setItem('qb_theme',n);applyTheme();sendQuizDark();
-  toast('Design: '+{auto:'automatisch (wie dein Gerät)',dark:'dunkel 🌙',light:'hell ☀️'}[n]);};
+function setTheme(n){localStorage.setItem('qb_theme',n);applyTheme();sendQuizDark();}
+$('#themeBtn').onclick=e=>{e.stopPropagation();openDesignMenu($('#themeBtn'));};
+function openDesignMenu(anchor){
+  closeMenu();const t=theme(),ac=localStorage.getItem('qb_accent')||'lila';
+  const m=document.createElement('div');m.className='menu';m.style.minWidth='240px';
+  m.innerHTML=`<div class="mh">Design</div>
+    ${[['auto','🌓 Automatisch (wie Gerät)'],['dark','🌙 Dunkel'],['light','☀️ Hell']].map(([k,l])=>`<button data-t="${k}">${l}${t===k?' <span style="margin-left:auto">✓</span>':''}</button>`).join('')}
+    <hr><div class="mh">Farbe</div><div class="swatches">${Object.entries(ACCENTS).map(([k,a])=>`<button data-a="${k}" title="${a[0]}" style="background:${a[1]}" class="${k===ac?'sel':''}"></button>`).join('')}</div>`;
+  m.onclick=e=>{e.stopPropagation();const tb=e.target.closest('[data-t]'),ab=e.target.closest('[data-a]');
+    if(tb){setTheme(tb.dataset.t);openDesignMenu(anchor);}
+    if(ab){localStorage.setItem('qb_accent',ab.dataset.a);applyAccent();openDesignMenu(anchor);}};
+  document.body.appendChild(m);const r=anchor.getBoundingClientRect();
+  m.style.left=Math.min(r.left,innerWidth-m.offsetWidth-8)+'px';m.style.top=(r.bottom+4)+'px';menuEl=m;
+}
 $('#vDark').onclick=()=>{localStorage.setItem('qb_quizdark',quizDark()?'0':'1');updateQuizDarkBtn();sendQuizDark();};
 mq.addEventListener?.('change',()=>{if(theme()==='auto'){applyTheme();sendQuizDark();}});
 applyTheme();
+
+/* ---------- App (PWA) ---------- */
+let installEvt=null;
+const isStandalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;$('#installBtn').style.display='';});
+addEventListener('appinstalled',()=>{installEvt=null;$('#installBtn').style.display='none';toast('📲 Schulspeicher ist jetzt als App installiert');});
+// iPhone/iPad: kein Install-Dialog -> Anleitung zeigen
+if(/iphone|ipad|ipod/i.test(navigator.userAgent)&&!isStandalone())$('#installBtn').style.display='';
+$('#installBtn').onclick=async()=>{
+  if(installEvt){installEvt.prompt();const r=await installEvt.userChoice;if(r.outcome==='accepted')$('#installBtn').style.display='none';installEvt=null;return;}
+  confirmBox('Als App installieren','Tippe in Safari unten auf „Teilen“ (□↑) und dann auf „Zum Home-Bildschirm“. Danach startet der Schulspeicher wie eine App – auch ohne Internet.','Verstanden');
+};
+if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+// Als installierte App: .html-Dateien direkt mit dem Schulspeicher öffnen
+if('launchQueue' in window)launchQueue.setConsumer(async p=>{if(!p.files?.length)return;const fs=await Promise.all(p.files.map(h=>h.getFile()));await waitReady;addFiles(fs);});
+let readyRes;const waitReady=new Promise(r=>readyRes=r);
 
 /* ---------- Start ---------- */
 (async()=>{
@@ -745,7 +958,10 @@ applyTheme();
   navigator.storage?.persist?.();
   quizzes=(await dbAll())||[];folders=(await kvGet('folders'))||[];
   quizzes.forEach(q=>{q.state=q.state||newState();});
+  for(const q of trashed())if(Date.now()-q.deleted>TRASH_DAYS*864e5)await purge(q);
   renderList();
+  readyRes();
+  checkImportLink();
 })();
 </script>
 </body>

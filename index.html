@@ -199,6 +199,7 @@ details.att summary{cursor:pointer;font-weight:600}
     <ul class="folders" id="folders"></ul>
     <div class="side-foot">
       <button class="btn small primary" id="installBtn" style="display:none">📲 Als App installieren</button>
+      <button class="btn small" id="syncBtn">☁️ Sync einrichten</button>
       <button class="btn small" id="exportBtn">⬇ Backup speichern</button>
       <button class="btn small" id="importBtn">⬆ Backup laden</button>
     </div>
@@ -311,6 +312,31 @@ details.att summary{cursor:pointer;font-weight:600}
         <button type="button" class="btn" id="shNative">📤 Teilen (WhatsApp, …)</button>
         <button type="button" class="btn" id="shFile">📄 Als Datei teilen</button>
       </div></div>
+    <div class="dlg-foot"><button class="btn" value="cancel">Schließen</button></div>
+  </form>
+</dialog>
+
+<!-- Sync dialog -->
+<dialog id="dlgSync">
+  <form method="dialog">
+    <div class="dlg-head">☁️ Sync zwischen deinen Geräten</div>
+    <div class="dlg-body" id="syncOut">
+      <div style="color:var(--muted)">Melde dich auf jedem Gerät mit derselben E-Mail an. Dann sind deine Quizze, Antworten, Ergebnisse und Ordner überall gleich. Ein Passwort brauchst du nicht – du bekommst einen Anmelde-Link per E-Mail.</div>
+      <label>Deine E-Mail<input type="text" id="syEmail" inputmode="email" autocomplete="email" placeholder="name@beispiel.de"></label>
+      <button type="button" class="btn primary" id="sySend">📧 Anmelde-Link senden</button>
+      <div id="syCodeWrap" style="display:none;flex-direction:column;gap:8px">
+        <div class="scorebox">📧 <b>E-Mail ist unterwegs!</b><br>Öffne sie <b>auf diesem Gerät</b> und tippe auf „Log In" bzw. „Confirm your mail". Danach bist du hier automatisch angemeldet. Schau auch im Spam-Ordner nach.</div>
+        <details style="font-size:13px;color:var(--muted)"><summary>Die Mail enthält einen Code?</summary>
+        <label style="margin-top:8px">Code<input type="text" id="syCode" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" maxlength="10"></label>
+        <button type="button" class="btn" id="syVerify" style="margin-top:8px">✓ Mit Code anmelden</button></details>
+      </div>
+    </div>
+    <div class="dlg-body" id="syncIn" style="display:none">
+      <div>Angemeldet als <b id="syWho"></b></div>
+      <div id="syStatus" style="color:var(--muted)"></div>
+      <button type="button" class="btn primary" id="syNow">🔄 Jetzt synchronisieren</button>
+      <button type="button" class="btn danger" id="syOut">Abmelden</button>
+    </div>
     <div class="dlg-foot"><button class="btn" value="cancel">Schließen</button></div>
   </form>
 </dialog>
@@ -529,14 +555,15 @@ function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('quizbox
 function tx(store,mode,fn){return new Promise((res,rej)=>{const t=db.transaction(store,mode);let out;const r=fn(t.objectStore(store));
   if(r)r.onsuccess=()=>out=r.result;t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);});}
 const dbAll=()=>tx('quizzes','readonly',s=>s.getAll());
-const dbPut=q=>tx('quizzes','readwrite',s=>s.put(q));
+const dbPutRaw=q=>tx('quizzes','readwrite',s=>s.put(q));
+const dbPut=q=>{q.updated=Date.now();return dbPutRaw(q).then(r=>{schedulePush();return r;});};
 const dbDel=id=>tx('quizzes','readwrite',s=>s.delete(id));
 const kvGet=k=>tx('kv','readonly',s=>s.get(k));
 const kvSet=(k,v)=>tx('kv','readwrite',s=>s.put(v,k));
 
 let quizzes=[],folders=[];
 const ui={folder:'all',sort:localStorage.getItem('qb_sort')||'manual',search:''};
-const saveFolders=()=>kvSet('folders',folders);
+const saveFolders=async()=>{await kvSet('folders',folders);await kvSet('foldersUpdated',Date.now());schedulePush();};
 
 function newState(){return {seed:(Math.random()*2**32)>>>0,local:{},events:[],attempts:[]};}
 function titleOf(html,fallback){const m=/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html);
@@ -638,7 +665,7 @@ function renderTrash(l,c){
       <div class="actions"><button class="btn small primary" data-trash="restore">↺ Wiederherstellen</button><button class="btn small danger" data-trash="purge">Endgültig löschen</button></div></div>`;}).join('')}</div>`;
 }
 async function purge(q){quizzes=quizzes.filter(x=>x.id!==q.id);await dbDel(q.id);addTombstone(q.id);}
-async function addTombstone(id){const t=(await kvGet('tombstones'))||[];t.push({id,at:Date.now()});await kvSet('tombstones',t.slice(-500));}
+async function addTombstone(id){const t=(await kvGet('tombstones'))||[];t.push({id,at:Date.now()});await kvSet('tombstones',t.slice(-500));schedulePush();}
 $('#content').addEventListener('click',async e=>{
   const b=e.target.closest('[data-trash]');if(!b)return;e.stopPropagation();
   if(b.dataset.trash==='empty'){const n=trashed().length;if(!await confirmBox('Papierkorb leeren?',`${n} Quiz${n===1?'':'ze'} werden endgültig gelöscht. Das kann nicht rückgängig gemacht werden.`,'Endgültig löschen',true))return;
@@ -936,6 +963,84 @@ $('#vDark').onclick=()=>{localStorage.setItem('qb_quizdark',quizDark()?'0':'1');
 mq.addEventListener?.('change',()=>{if(theme()==='auto'){applyTheme();sendQuizDark();}});
 applyTheme();
 
+/* ---------- Cloud-Sync (Supabase) ---------- */
+const SB_URL='https://bzrxvnbujeuplayqpqha.supabase.co',SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ6cnh2bmJ1amV1cGxheXFwcWhhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5NTQ5NjEsImV4cCI6MjExMjUzMDk2MX0.qRmZjZHEb6ehVbp9sp3eIjNt_7QZZv1Nj2Rvc80Njw4';
+let sb=null,sbUser=null,syncing=false,syncAgain=false,pushT=null,lastSync=0,syncErr='';
+function schedulePush(){if(!sbUser)return;clearTimeout(pushT);pushT=setTimeout(syncNow,2500);}
+function loadSbLib(){return new Promise((res,rej)=>{if(window.supabase)return res();const s=document.createElement('script');
+  s.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js';s.onload=()=>res();s.onerror=()=>rej(new Error('offline'));document.head.appendChild(s);});}
+async function initSync(){
+  if(SB_URL.startsWith('__'))return;
+  try{await loadSbLib();}catch(e){renderSyncBtn();return;}
+  sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'implicit',storageKey:'schulspeicher-auth'}});
+  sb.auth.onAuthStateChange((ev,session)=>{const was=sbUser?.id;sbUser=session?.user||null;renderSyncBtn();
+    if(sbUser&&sbUser.id!==was){syncNow();if(ev==='SIGNED_IN'&&was===undefined)toast('☁️ Angemeldet – Sync läuft');}});
+  const {data}=await sb.auth.getSession();sbUser=data.session?.user||null;renderSyncBtn();
+  if(sbUser)syncNow();
+  setInterval(()=>{if(sbUser&&document.visibilityState==='visible')syncNow();},60000);
+  addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&sbUser)syncNow();});
+  addEventListener('online',()=>{if(sbUser)syncNow();});
+}
+function renderSyncBtn(){const b=$('#syncBtn');
+  if(!sbUser){b.textContent='☁️ Sync einrichten';b.title='Quizze auf allen Geräten gleich halten';}
+  else{b.textContent=syncing?'☁️ Synchronisiere…':syncErr?'⚠️ Sync-Fehler':'☁️ Synchronisiert'+(lastSync?' · '+new Date(lastSync).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}):'');b.title=sbUser.email||'';}
+  if($('#dlgSync').open)renderSyncDlg();}
+function renderSyncDlg(){$('#syncOut').style.display=sbUser?'none':'flex';$('#syncIn').style.display=sbUser?'flex':'none';
+  if(sbUser){$('#syWho').textContent=sbUser.email;$('#syStatus').textContent=syncErr?'Fehler: '+syncErr:lastSync?'Zuletzt synchronisiert: '+new Date(lastSync).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'}):'Noch nicht synchronisiert';}}
+$('#syncBtn').onclick=async()=>{
+  if(SB_URL.startsWith('__')){toast('Sync ist noch nicht eingerichtet');return;}
+  if(!sb){await initSync();if(!sb){toast('Keine Internetverbindung – Sync geht gerade nicht');return;}}
+  $('#syCodeWrap').style.display='none';$('#syCode').value='';renderSyncDlg();dlg($('#dlgSync'));};
+$('#sySend').onclick=async()=>{const email=$('#syEmail').value.trim();if(!/^\S+@\S+\.\S+$/.test(email)){toast('Bitte eine gültige E-Mail eingeben');return;}
+  $('#sySend').disabled=true;const {error}=await sb.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin+location.pathname,shouldCreateUser:true}});$('#sySend').disabled=false;
+  if(error){toast(/rate|seconds/i.test(error.message)?'Zu viele Versuche – bitte kurz warten und nochmal probieren':'Fehler: '+error.message,5000);return;}
+  $('#syCodeWrap').style.display='flex';toast('📧 E-Mail ist unterwegs');};
+$('#syVerify').onclick=async()=>{const email=$('#syEmail').value.trim(),token=$('#syCode').value.replace(/\s/g,'');if(!token)return;
+  $('#syVerify').disabled=true;const {error}=await sb.auth.verifyOtp({email,token,type:'email'});$('#syVerify').disabled=false;
+  if(error){toast('Der Code stimmt nicht oder ist abgelaufen',4000);return;}$('#dlgSync').close();};
+$('#syNow').onclick=()=>syncNow(true);
+$('#syOut').onclick=async()=>{if(!await confirmBox('Abmelden?','Deine Quizze bleiben auf diesem Gerät, werden aber nicht mehr synchronisiert.','Abmelden'))return;
+  await sb.auth.signOut();quizzes.forEach(q=>{delete q._synced;});await Promise.all(quizzes.map(dbPutRaw));await kvSet('foldersSynced',0);sbUser=null;renderSyncBtn();toast('Abgemeldet');};
+const stripLocal=q=>{const c={...q};delete c._synced;return c;};
+async function syncNow(manual){
+  if(!sb||!sbUser)return;if(syncing){syncAgain=true;return;}
+  syncing=true;syncErr='';renderSyncBtn();let changed=false;
+  try{
+    const {data:meta,error:e1}=await sb.from('items').select('id,kind,updated');if(e1)throw e1;
+    const byId=new Map(quizzes.map(q=>[q.id,q]));const need=[];const remote=new Map(meta.map(r=>[r.id,r]));
+    const fUpd=(await kvGet('foldersUpdated'))||0,fSynced=(await kvGet('foldersSynced'))||0;
+    for(const r of meta){
+      if(r.kind==='tomb'){const q=byId.get(r.id);if(q&&!(cur&&cur.id===q.id)){quizzes=quizzes.filter(x=>x.id!==q.id);await dbDel(q.id);changed=true;}}
+      else if(r.kind==='quiz'){const q=byId.get(r.id);if((!q||r.updated>(q.updated||0))&&!(cur&&cur.id===r.id))need.push(r.id);}
+      else if(r.kind==='folders'&&r.updated>fUpd)need.push(r.id);
+    }
+    for(let i=0;i<need.length;i+=20){
+      const {data:rows,error:e2}=await sb.from('items').select('id,kind,data,updated').in('id',need.slice(i,i+20));if(e2)throw e2;
+      for(const r of rows){
+        if(r.kind==='folders'){folders=r.data||[];await kvSet('folders',folders);await kvSet('foldersUpdated',r.updated);await kvSet('foldersSynced',r.updated);changed=true;continue;}
+        const q={...r.data,updated:r.updated,_synced:r.updated};q.state=q.state||newState();
+        const i2=quizzes.findIndex(x=>x.id===q.id);if(i2>=0)quizzes[i2]=q;else quizzes.push(q);await dbPutRaw(q);changed=true;
+      }
+    }
+    // hochladen
+    const tombs=(await kvGet('tombstones'))||[];
+    if(tombs.length){const {error}=await sb.from('items').upsert(tombs.map(t=>({id:t.id,kind:'tomb',data:null,updated:t.at})));if(error)throw error;await kvSet('tombstones',[]);}
+    const fu=(await kvGet('foldersUpdated'))||0;
+    if(fu>((await kvGet('foldersSynced'))||0)&&!(remote.get('__folders')?.updated>fu)){
+      const {error}=await sb.from('items').upsert({id:'__folders',kind:'folders',data:folders,updated:fu});if(error)throw error;await kvSet('foldersSynced',fu);}
+    const push=quizzes.filter(q=>(!q._synced||q.updated>q._synced)&&!(remote.get(q.id)?.updated>=q.updated&&q._synced));
+    for(let i=0;i<push.length;i+=4){
+      const part=push.slice(i,i+4);
+      const {error}=await sb.from('items').upsert(part.map(q=>({id:q.id,kind:'quiz',data:stripLocal(q),updated:q.updated})));if(error)throw error;
+      for(const q of part){q._synced=q.updated;await dbPutRaw(q);}
+    }
+    lastSync=Date.now();if(manual)toast('☁️ Alles synchronisiert');
+  }catch(e){syncErr=e?.message||String(e);if(manual)toast('Sync-Fehler: '+syncErr,5000);console.warn('sync',e);}
+  syncing=false;renderSyncBtn();
+  if(changed&&!$('#viewer').classList.contains('on'))renderList();else if(changed)renderFolders();
+  if(syncAgain){syncAgain=false;setTimeout(syncNow,500);}
+}
+
 /* ---------- App (PWA) ---------- */
 let installEvt=null;
 const isStandalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone;
@@ -962,6 +1067,7 @@ let readyRes;const waitReady=new Promise(r=>readyRes=r);
   renderList();
   readyRes();
   checkImportLink();
+  initSync();
 })();
 </script>
 </body>

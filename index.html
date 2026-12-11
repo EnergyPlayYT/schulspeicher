@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>QuizBox – meine Lern-Quizze</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Ctext x='16' y='23' font-size='19' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'%3EQ%3C/text%3E%3C/svg%3E">
+<title>Schulspeicher – meine Lern-Quizze</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Ctext x='16' y='23' font-size='19' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'%3ES%3C/text%3E%3C/svg%3E">
 <style>
 :root{
   --bg:#f5f6fa;--panel:#fff;--line:#e3e5ee;--text:#1c1f2b;--muted:#6b7088;
@@ -156,7 +156,7 @@ details.att summary{cursor:pointer;font-weight:600}
 <body>
 <div class="app">
   <aside>
-    <div class="brand"><div class="logo">Q</div>QuizBox</div>
+    <div class="brand"><div class="logo">S</div>Schulspeicher</div>
     <div class="side-title"><span>Fächer / Ordner</span><button class="btn ghost small" id="addFolder" title="Neuer Ordner">＋</button></div>
     <ul class="folders" id="folders"></ul>
     <div class="side-foot">
@@ -689,7 +689,7 @@ $('#code').addEventListener('keydown',e=>{
 function download(name,content,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);}
 $('#exportBtn').onclick=()=>{
   if(!quizzes.length){toast('Noch nichts zum Sichern');return;}
-  download(`quizbox-backup-${new Date().toISOString().slice(0,10)}.json`,JSON.stringify({app:'quizbox',version:1,exported:Date.now(),folders,quizzes}),'application/json');
+  download(`schulspeicher-backup-${new Date().toISOString().slice(0,10)}.json`,JSON.stringify({app:'quizbox',version:1,exported:Date.now(),folders,quizzes}),'application/json');
   toast('Backup heruntergeladen – damit kannst du alles auf einem anderen Gerät laden');};
 $('#importBtn').onclick=()=>$('#importInput').click();
 $('#importInput').onchange=async e=>{
@@ -698,7 +698,7 @@ $('#importInput').onchange=async e=>{
     for(const fo of d.folders||[])if(!folders.some(x=>x.id===fo.id))folders.push(fo);
     let n=0;for(const q of d.quizzes||[]){const i=quizzes.findIndex(x=>x.id===q.id);if(i>=0)quizzes[i]=q;else quizzes.push(q);await dbPut(q);n++;}
     await saveFolders();renderList();toast(`${n} Quizze aus dem Backup geladen`);
-  }catch(err){toast('Das ist keine gültige QuizBox-Backup-Datei');}
+  }catch(err){toast('Das ist keine gültige Schulspeicher-Backup-Datei');}
 };
 
 /* ---------- Start ---------- */
